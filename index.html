@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeHer | Advanced Dashboard</title>
+    <style>
+        :root { --primary: #8e44ad; --bg: #f1f2f6; --sidebar: #2f3640; --accent: #9b59b6; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; height: 100vh; background: var(--bg); overflow: hidden; }
+
+        /* Sidebar Style */
+        #sidebar { width: 260px; background: var(--sidebar); color: white; display: flex; flex-direction: column; padding: 15px; transition: 0.3s; }
+        .sidebar-btn { width: 100%; padding: 12px; border: 1px solid #57606f; background: transparent; color: white; border-radius: 8px; cursor: pointer; margin-bottom: 10px; text-align: left; font-weight: bold; }
+        .sidebar-btn:hover { background: #57606f; }
+        .chat-history { flex: 1; overflow-y: auto; margin-top: 20px; font-size: 0.9rem; }
+        .history-item { padding: 10px; border-radius: 5px; cursor: pointer; border-bottom: 1px solid #3d4652; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .history-item:hover { background: #3d4652; }
+
+        /* Main Chat Area */
+        #main-container { flex: 1; display: flex; flex-direction: column; position: relative; }
+        #auth-screen { position: absolute; inset: 0; background: var(--bg); z-index: 100; display: flex; justify-content: center; align-items: center; }
+        .login-box { background: white; padding: 40px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); text-align: center; width: 320px; }
+
+        .header { background: white; padding: 15px 25px; border-bottom: 1px solid #ddd; font-weight: bold; display: flex; justify-content: space-between; align-items: center; }
+        #chat-content { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        
+        .msg { padding: 12px 16px; border-radius: 12px; max-width: 75%; font-size: 0.95rem; line-height: 1.5; }
+        .user-msg { align-self: flex-end; background: var(--primary); color: white; }
+        .cr-msg { align-self: flex-start; background: #fff; border: 1px solid #ddd; color: #333; }
+
+        /* Input Bar */
+        .input-area { background: white; padding: 20px; border-top: 1px solid #eee; display: flex; align-items: center; gap: 10px; }
+        .file-label { cursor: pointer; font-size: 1.5rem; color: #666; }
+        #userInput { flex: 1; padding: 12px 20px; border: 1px solid #ddd; border-radius: 25px; outline: none; }
+        .send-btn { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <h2 style="color: var(--accent); margin-bottom: 25px;">SafeHer AI</h2>
+        <button class="sidebar-btn" onclick="location.reload()">+ New Chat</button>
+        <button class="sidebar-btn" style="border-color: #f1c40f; color: #f1c40f;">📔 New Notebook</button>
+        <div class="chat-history" id="historyList">
+            <p style="opacity: 0.5; font-size: 0.8rem;">REPORTS & HISTORY</p>
+            </div>
+        <button class="sidebar-btn" onclick="logout()" style="background: #e74c3c; border: none; font-size: 0.8rem;">Logout</button>
+    </div>
+
+    <div id="main-container">
+        <div id="auth-screen">
+            <div class="login-box">
+                <h1 style="color:var(--primary)">SafeHer</h1>
+                <p>Identity Verification</p>
+                <input type="text" id="userName" style="width:100%; padding:10px; margin:10px 0; border-radius:5px; border:1px solid #ddd;" placeholder="Enter Full Name">
+                <button class="send-btn" style="width:100%" onclick="initApp()">Access Dashboard</button>
+            </div>
+        </div>
+
+        <div class="header">
+            <span id="welcomeText">CR Assistant</span>
+            <span style="color: #2ecc71; font-size: 0.8rem;">● SECURE 2026 LINK</span>
+        </div>
+
+        <div id="chat-content"></div>
+
+        <form class="input-area" onsubmit="handleChat(event)">
+            <label class="file-label" title="Attach Image or File">
+                📎<input type="file" id="fileInput" hidden onchange="handleFile(event)">
+            </label>
+            <input type="text" id="userInput" placeholder="Type a message or share location..." autocomplete="off">
+            <button type="submit" class="send-btn">Send</button>
+        </form>
+    </div>
+
+    <script>
+        const GROQ_API_KEY = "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";
+        let user = localStorage.getItem('safeher_user');
+
+        // Check if user is already logged in
+        window.onload = () => {
+            if(user) {
+                document.getElementById('auth-screen').style.display = 'none';
+                loadHistory();
+                addMsg(`Welcome back, **${user}**. System ready.`, 'cr-msg');
+            }
+        };
+
+        function initApp() {
+            const name = document.getElementById('userName').value.trim();
+            if(!name) return alert("Identification Required");
+            localStorage.setItem('safeher_user', name);
+            user = name;
+            document.getElementById('auth-screen').style.display = 'none';
+            addMsg(`Account initialized for **${user}**. How can I help?`, 'cr-msg');
+        }
+
+        function logout() {
+            localStorage.removeItem('safeher_user');
+            location.reload();
+        }
+
+        async function handleChat(e) {
+            e.preventDefault();
+            const input = document.getElementById('userInput');
+            const msg = input.value.trim();
+            if(!msg) return;
+
+            addMsg(msg, 'user-msg');
+            saveToHistory(msg);
+            input.value = "";
+            const crBubble = createLoadingBubble();
+
+            try {
+                const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                    method: "POST",
+                    headers: { "Authorization": `Bearer ${GROQ_API_KEY}`, "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        "model": "llama-3.3-70b-versatile",
+                        "messages": [
+                            { "role": "system", "content": `You are CR, a Safety Assistant for ${user}.` },
+                            { "role": "user", "content": msg }
+                        ]
+                    })
+                });
+                const data = await response.json();
+                const aiReply = data.choices[0].message.content;
+                crBubble.innerHTML = aiReply.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+            } catch (err) { crBubble.innerText = "Connection error."; }
+            scroll();
+        }
+
+        function handleFile(e) {
+            const file = e.target.files[0];
+            if(file) {
+                addMsg(`📁 Attached: ${file.name} (Ready for analysis)`, 'user-msg');
+            }
+        }
+
+        function saveToHistory(text) {
+            let history = JSON.parse(localStorage.getItem('chat_history') || "[]");
+            history.unshift(text);
+            if(history.length > 8) history.pop();
+            localStorage.setItem('chat_history', JSON.stringify(history));
+            loadHistory();
+        }
+
+        function loadHistory() {
+            const list = document.getElementById('historyList');
+            const history = JSON.parse(localStorage.getItem('chat_history') || "[]");
+            list.innerHTML = '<p style="opacity: 0.5; font-size: 0.8rem;">PREVIOUS CHATS</p>';
+            history.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'history-item';
+                div.innerText = item;
+                list.appendChild(div);
+            });
+        }
+
+        function addMsg(t, c) {
+            const div = document.createElement('div');
+            div.className = `msg ${c}`;
+            div.innerHTML = t.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+            document.getElementById('chat-content').appendChild(div);
+            scroll();
+        }
+
+        function createLoadingBubble() {
+            const div = document.createElement('div');
+            div.className = "msg cr-msg";
+            div.innerText = "CR is thinking...";
+            document.getElementById('chat-content').appendChild(div);
+            scroll();
+            return div;
+        }
+
+        function scroll() {
+            const c = document.getElementById('chat-content');
+            c.scrollTop = c.scrollHeight;
+        }
+    </script>
+</body>
+</html>
